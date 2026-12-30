@@ -262,3 +262,11 @@
   margin-top: var(--s2);
   width: 100%;
 }
+
+.sn-twisty svg {
+  transition: transform 0.12s ease;
+}
+
+.sn-twisty.is-collapsed svg {
+  transform: rotate(-90deg);
+}

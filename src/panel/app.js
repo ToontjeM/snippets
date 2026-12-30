@@ -18,6 +18,7 @@ export class SnippetsPanel {
       q: "",
       group: "all",
       collapsed: new Set(),
+      openLists: new Set(), // names of drop-down lists shown expanded (the rest are collapsed)
       target: "focused",
       panes: [],
       draft: null, // snippet being edited
@@ -333,13 +334,26 @@ export class SnippetsPanel {
     const fields = C.listFields(l);
     const cols = fields.length ? fields : ["value"];
     const name = esc(l.name);
+    const open = this.ui.openLists.has(l.name);
+    const n = l.entries.length;
     return (
       `<div class="sn-group-row">` +
       `<div class="sn-group-line">` +
+      `<button class="mx-icon-btn sn-twisty${open ? "" : " is-collapsed"}" data-act="list-toggle" data-name="${name}" aria-expanded="${open}" ` +
+      `aria-label="${open ? "Collapse" : "Expand"} list ${name}" title="${open ? "Collapse" : "Expand"}">${svg("chevronDown")}</button>` +
       `<label class="sr-only" for="l-${i}">List name</label>` +
       `<input class="mx-input sn-grow sn-mono" id="l-${i}" data-list-name="${name}" value="${name}" autocomplete="off" spellcheck="false">` +
+      `<span class="mx-badge">${n === 1 ? "1 entry" : `${n} entries`}</span>` +
       `<button class="mx-icon-btn sn-danger" data-act="list-del" data-name="${name}" aria-label="Delete list ${name}">${svg("trash")}</button>` +
       `</div>` +
+      (open ? this.listBodyHTML(l, i, cols, fields) : "") +
+      `</div>`
+    );
+  }
+
+  listBodyHTML(l, i, cols, fields) {
+    const name = esc(l.name);
+    return (
       l.entries
         .map(
           (e, n) =>
@@ -372,7 +386,7 @@ export class SnippetsPanel {
       `<textarea class="mx-textarea sn-code" data-list-entries="${name}" rows="4" spellcheck="false" aria-label="Entries of ${name} as text" ` +
       `placeholder="ubuntu:24.04&#10;Debian | debian:12&#10;prod | host=10.0.0.5; port=22">${esc(C.entriesToText(l.entries))}</textarea>` +
       `<span class="sn-hint">One entry per line: <span class="sn-mono">value</span>, <span class="sn-mono">label | value</span> or <span class="sn-mono">label | field=value; field=value</span>.</span>` +
-      `</details></div>`
+      `</details>`
     );
   }
 
@@ -721,9 +735,14 @@ export class SnippetsPanel {
         return this.duplicate(this.ui.draft.id, true);
       case "delete":
         return this.deleteSnippet(this.byId(this.ui.draft.id));
+      case "list-toggle":
+        if (this.ui.openLists.has(el.dataset.name)) this.ui.openLists.delete(el.dataset.name);
+        else this.ui.openLists.add(el.dataset.name);
+        return this.render();
       case "list-add": {
         let n = 1;
         while (C.findList(this.state.lists, `list${n}`)) n++;
+        this.ui.openLists.add(`list${n}`);
         await this.persist(C.addList(this.state, `list${n}`).state);
         this.render();
         const inputs = this.root.querySelectorAll("[data-list-name]");
@@ -898,6 +917,7 @@ export class SnippetsPanel {
       const wanted = t.value.trim();
       const ok = /^[A-Za-z_][\w-]*$/.test(wanted) && !(wanted.toLowerCase() !== t.dataset.listName.toLowerCase() && C.findList(this.state.lists, wanted));
       await this.persist(C.updateList(this.state, t.dataset.listName, { name: wanted }));
+      if (ok && this.ui.openLists.delete(t.dataset.listName)) this.ui.openLists.add(wanted);
       if (!ok) this.notify("error", "List names need letters, digits, _ or -, and must be unique.");
       return this.render();
     }
